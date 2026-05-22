@@ -303,7 +303,6 @@ class HorseTournamentCLI:
             approve = self.input_validator.get_yes_no("Approve request now? (y/n): ", default=False)
             if approve:
                 self.registration_service.approve_request(request)
-                print(f"Request approved for {rider_name}")
         except (RegistrationError, DuplicateError, ValidationError) as e:
             print(f"Error: {e}")
 
@@ -312,6 +311,17 @@ class HorseTournamentCLI:
         if not self.preparation_service:
             print("Create tournament first!")
             return
+
+        if self.tournament.status == TournamentStatus.COMPLETED:
+            print("\nTournament is already completed!")
+            reset = self.input_validator.get_yes_no(
+                "Do you want to reset the tournament and start over? (y/n): ",
+                default=False
+            )
+            if reset:
+                self.reset_tournament()
+            else:
+                return
 
         if not self.registration_service.has_approved_participants():
             print("\nCannot prepare tournament: No approved participants!")
@@ -327,10 +337,17 @@ class HorseTournamentCLI:
             )
             if not overwrite:
                 return
+
+            self.tournament.status = TournamentStatus.REGISTRATION
             self.tournament.races.clear()
             self.reset_competition()
 
-        self.tournament.status = TournamentStatus.PREPARATION
+            for req in self.tournament.requests:
+                req.start_numb = 0
+
+            print("\nTournament has been reset to registration phase.")
+            print("Please run preparation again from the beginning.\n")
+            return
 
         print("\n--- PREPARE TOURNAMENT ---")
 
@@ -347,6 +364,8 @@ class HorseTournamentCLI:
         except (InvalidStatusError, ValidationError) as e:
             print(f"  Error during drawing: {e}")
             return
+
+        self.tournament.status = TournamentStatus.PREPARATION
 
         print("\n3. Creating races:")
 
@@ -401,6 +420,42 @@ class HorseTournamentCLI:
                     race_index += 1
 
         print(f"\nCreated {total_races} races from {tournament_start} to {tournament_end}")
+
+    def reset_tournament(self):
+        """Полностью сбросить текущий турнир (очистить все данные)"""
+        print("\n--- RESET TOURNAMENT ---")
+
+        confirm = self.input_validator.get_yes_no(
+            "Are you sure? This will delete ALL participants, races, tickets, and results. (y/n): ",
+            default=False
+        )
+
+        if not confirm:
+            print("Reset cancelled.")
+            return
+
+        self.tournament.requests.clear()
+        self.tournament.races.clear()
+        self.tournament.tracks.clear()
+        self.tournament.judges.clear()
+        self.tournament.status = TournamentStatus.REGISTRATION
+
+        self.reset_competition()
+
+        if self.ticket_service:
+            self.ticket_service.tickets.clear()
+            self.ticket_service._next_ticket_id = 1
+
+        print("\nTournament has been reset to initial state!")
+        print("You can now add new tracks, judges, and participants.")
+
+        add_tracks = self.input_validator.get_yes_no("Do you want to add new tracks? (y/n): ", default=True)
+        if add_tracks:
+            self.add_tracks()
+
+        add_judges = self.input_validator.get_yes_no("Do you want to add new judges? (y/n): ", default=True)
+        if add_judges:
+            self.add_judges()
 
     def reset_competition(self):
         """Сбросить результаты соревнований"""

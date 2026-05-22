@@ -41,7 +41,10 @@ class PreparationService:
             return
 
         if self.tournament.status != TournamentStatus.REGISTRATION:
-            raise InvalidStatusError(f"Cannot perform drawing when tournament status is {self.tournament.status}")
+            raise InvalidStatusError(
+                f"Cannot perform drawing when tournament status is {self.tournament.status}. "
+                "Drawing must be done before preparation."
+            )
 
         numbers = list(range(1, len(requests) + 1))
         random.shuffle(numbers)
